@@ -2,8 +2,8 @@ name: Filmkatalog täglich aktualisieren
 on:
   workflow_dispatch:
   schedule:
-    # Sommer/Winter: genau der Lauf um 06 Uhr in Berlin arbeitet.
-    - cron: '7 4,5 * * *'
+    - cron: '7 6 * * *'
+      timezone: 'Europe/Berlin'
 permissions:
   contents: read
   id-token: write

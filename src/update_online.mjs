@@ -13,11 +13,17 @@ async function jsonResponse(url,options={},limit=4500000){
 }
 
 async function main(){
-  if(process.env.GITHUB_EVENT_NAME==='schedule'&&new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',hour:'2-digit',hourCycle:'h23'}).format(new Date())!=='06'){
-    console.log('Winter-/Sommerzeit-Zweitlauf: kein Update erforderlich.');return;
-  }
   if(process.env.GITHUB_REPOSITORY!=='Tschenso/freier-filmabend'||process.env.GITHUB_REF!=='refs/heads/main'||!['schedule','workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME))throw Error('Only the configured GitHub workflow may upload.');
   const previous=await jsonResponse(SITE+'/api/catalogue');validateCatalogue(previous);
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
+  const current=await jsonResponse(SITE+'/api/status');
+  const stamp=Date.parse(previous.fetchedAt);
+  if(current.status!=='passed'||!['cloud','initial-snapshot'].includes(current.storage)||current.updatedAt!==previous.fetchedAt||current.titles!==previous.records.length||stamp>Date.now())throw Error('Unclear public catalogue state');
+  if(current.storage==='cloud'&&day.format(stamp)===day.format(Date.now())){
+    console.log('Bereits aktuell, kein Upload.');
+    if(process.env.GITHUB_STEP_SUMMARY)await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'Bereits aktuell, kein Upload.\n');
+    return;
+  }
   await fs.mkdir(new URL('../data/',import.meta.url),{recursive:true});
   await fs.writeFile(DATA_PATH,JSON.stringify(previous));
   const next=await collect({persist:false});validateCatalogue(next);
