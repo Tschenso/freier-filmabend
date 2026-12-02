@@ -222,6 +222,39 @@ export function unwrapRTLAction(action) {
   }
   return {target, reasons};
 }
+
+export function rtlUnavailable(data) {
+  const sources = Array.isArray(data?.sources) ? data.sources.filter(s => s?.provider === 'rtl') : [];
+  return sources.length === 1 && sources[0].url === RTL_FREE_PAGE && sources[0].accepted === 0 &&
+    sources[0].availability === 'temporarily-unavailable' &&
+    sources[0].evidence === 'official-free-selection-episodes-only' &&
+    /^[a-f0-9]{64}$/.test(sources[0].sha256 || '') && sources[0].fetchedAt === data.fetchedAt;
+}
+export function rtlSelectionEvidence(html, sourceUrl) {
+  if (sourceUrl !== RTL_FREE_PAGE || !html.includes('Kostenlose Inhalte')) throw Error('RTL: unexpected source');
+  const data = jsonObjectAfter(html, 'root.__dehydratedState =');
+  const blocks = JSON.parse(data.__reduxState).layout?.layouts?.main?.folder?.['193']?.blocks;
+  if (!Array.isArray(blocks) || !blocks.length) throw Error('RTL: free catalogue missing.');
+  let episodes = 0;
+  for (const block of blocks) {
+    if (!Array.isArray(block?.content?.items)) throw Error('RTL: unrecognized selection block.');
+    for (const item of block.content.items) {
+      const c = item?.itemContent;
+      if (!c) throw Error('RTL: unrecognized selection item.');
+      const {target} = unwrapRTLAction(c.action);
+      if (!c.extraDetails && !c.highlight && !target && (!c.title || /^Wir schenken dir die beste Reality kostenlos und ohne Abo[.!]?$/i.test(c.title))) continue; // non-content banner
+      if (typeof c.title !== 'string' || !c.title || !/^Show\s*[|•]/.test(c.extraDetails || '') ||
+          !/^Staffel \d+\s*[•|]\s*Folge \d+/.test(c.highlight || '') ||
+          target?.type !== 'layout' || target.value_layout?.type !== 'video') {
+        throw Error('RTL: empty film selection could not be confirmed.');
+      }
+      episodes++;
+    }
+  }
+  if (!episodes) throw Error('RTL: empty film selection could not be confirmed.');
+  return 'official-free-selection-episodes-only';
+}
+
 export function parseRTLFreePage(html, sourceUrl, fetchedAt) {
   if (sourceUrl !== RTL_FREE_PAGE) throw new Error('RTL: only the explicit free catalogue is eligible.');
   const data = jsonObjectAfter(html, 'root.__dehydratedState =');

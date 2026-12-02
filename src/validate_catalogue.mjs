@@ -1,4 +1,4 @@
-import {PROVIDERS,safeDirectUrl,safeImageUrl,safeSourceUrl,matchesRecord,audienceTags,genreTags} from './free_catalog.mjs';
+import {PROVIDERS,safeDirectUrl,safeImageUrl,safeSourceUrl,matchesRecord,audienceTags,genreTags,rtlUnavailable} from './free_catalog.mjs';
 export function validateCatalogue(data) {
   if (data.format !== 'local-free-catalog/1' || !Array.isArray(data.records) || !data.records.length || !Number.isFinite(Date.parse(data.fetchedAt))) throw new Error('Invalid catalogue.');
   const ids = new Set();
@@ -10,6 +10,8 @@ export function validateCatalogue(data) {
     if (record.image && (!safeImageUrl(record.provider,record.image.url) || !Number.isFinite(Date.parse(record.image.checkedAt)) || !(safeDirectUrl(record.provider,record.image.sourceUrl) || safeSourceUrl({...record,sourceUrl:record.image.sourceUrl})))) throw new Error('Unsafe or unconfirmed preview metadata.');
     if (record.audiences && JSON.stringify(record.audiences) !== JSON.stringify(audienceTags(record)) || record.categories && JSON.stringify(record.categories) !== JSON.stringify(genreTags(record))) throw new Error('Catalogue categories are inconsistent.');
   }
-  for (const id of Object.keys(PROVIDERS)) if (!data.records.some(r => r.provider === id)) throw new Error('Missing provider: ' + id);
+  const rtlPresent = data.records.some(r => r.provider === 'rtl');
+  if (rtlPresent && rtlUnavailable(data)) throw new Error('Inconsistent RTL availability.');
+  for (const id of Object.keys(PROVIDERS)) if (!data.records.some(r => r.provider === id) && !(id === 'rtl' && rtlUnavailable(data))) throw new Error('Missing provider: ' + id);
   return true;
 }
