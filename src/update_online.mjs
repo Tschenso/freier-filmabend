@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {collect, DATA_PATH} from './collect_free_catalog.mjs';
 import {validateCatalogue} from './validate_catalogue.mjs';
+import {PROVIDERS,rtlUnavailable} from './free_catalog.mjs';
 
 const SITE='https://freier-filmabend.jens-jung95.chatgpt.site';
 async function jsonResponse(url,options={},limit=4500000){
@@ -38,8 +39,10 @@ async function main(){
   const hash=createHash('sha256').update(body).digest('hex');
   if(uploaded.dataSHA256!==hash)throw Error('Upload hash mismatch.');
   const status=await jsonResponse(SITE+'/api/status');
-  if(status.storage!=='cloud'||status.updatedAt!==next.fetchedAt||status.titles!==next.records.length||Object.values(status.providers).some(count=>count<1)||Object.keys(status.providers).length!==7)throw Error('Public readback mismatch.');
+  const counts=Object.fromEntries(Object.keys(PROVIDERS).map(id=>[id,next.records.filter(record=>record.provider===id).length]));
+  const unavailable=rtlUnavailable(next);
+  if(status.storage!=='cloud'||status.updatedAt!==next.fetchedAt||status.titles!==next.records.length||Object.keys(status.providers??{}).length!==Object.keys(counts).length||Object.keys(counts).some(id=>status.providers[id]!==counts[id])||(status.providerAvailability?.rtl==='temporarily-unavailable')!==unavailable)throw Error('Public readback mismatch.');
   console.log(JSON.stringify({status:'passed',site:SITE,...status,dataSHA256:hash},null,2));
-  if(process.env.GITHUB_STEP_SUMMARY)await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'### Online-Katalog geprüft\n\nDatenstand: '+status.updatedAt+' · '+status.titles+' Titel · alle sieben Anbieter. Upload-Hash und öffentlicher Readback stimmen überein.\n');
+  if(process.env.GITHUB_STEP_SUMMARY)await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'### Online-Katalog geprüft\n\nDatenstand: '+status.updatedAt+' · '+status.titles+' Titel · '+(unavailable?'sechs Anbieter; RTL+ Free vorübergehend ohne Filme/Dokus':'alle sieben Anbieter')+'. Upload-Hash und öffentlicher Readback stimmen überein.\n');
 }
 main().catch(error=>{console.error('Update fehlgeschlagen. '+error.message);process.exitCode=1;});

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {API_URL, PROVIDERS, RTL_FREE_PAGE, buildQuery, normalizeMediathek, normalizeJoyn, parseJoynPage, parseJoynMoviePage, parseRTLFreePage, deduplicate, matchesRecord, retainFirstSeen} from './free_catalog.mjs';
+import {API_URL, PROVIDERS, RTL_FREE_PAGE, buildQuery, normalizeMediathek, normalizeJoyn, parseJoynPage, parseJoynMoviePage, parseRTLFreePage, rtlSelectionEvidence, deduplicate, matchesRecord, retainFirstSeen} from './free_catalog.mjs';
 import {sha256, writeOwnedFile} from './free_catalog_files.mjs';
 import {enrichPreviews} from './free_preview_metadata.mjs';
 import {KIKA_API,normalizeKika,parseNetzkino} from './free_extra_providers.mjs';
@@ -60,10 +60,11 @@ export async function collect({persist=true} = {}) {
     if(record) records.push(record);
     sources.push({provider:'joyn',url,accepted:record ? 1:0,evidence:'explicit-avod-coming-of-age-movie',sha256:sha256(bytes),fetchedAt});
   }
-  const rtlBytes = await responseBytes(RTL_FREE_PAGE), rtl = parseRTLFreePage(rtlBytes.toString('utf8'), RTL_FREE_PAGE, fetchedAt);
-  if (!rtl.length) throw new Error('Expected RTL free selection missing; no replacement.');
+  const rtlBytes = await responseBytes(RTL_FREE_PAGE), rtlHTML = rtlBytes.toString('utf8');
+  const rtl = parseRTLFreePage(rtlHTML, RTL_FREE_PAGE, fetchedAt);
+  const rtlEvidence = rtl.length ? 'explicit-official-free-selection' : rtlSelectionEvidence(rtlHTML, RTL_FREE_PAGE);
   records.push(...rtl);
-  sources.push({provider: 'rtl', url: RTL_FREE_PAGE, accepted: rtl.length, evidence: 'explicit-official-free-selection', sha256: sha256(rtlBytes), fetchedAt});
+  sources.push({provider: 'rtl', url: RTL_FREE_PAGE, accepted: rtl.length, evidence: rtlEvidence, ...(!rtl.length && {availability:'temporarily-unavailable'}), sha256: sha256(rtlBytes), fetchedAt});
   let kikaCount=0;
   for(let page=0;page<8;page++) {
     const url=KIKA_API+'?page='+page+'&platform=kikade', bytes=await responseBytes(url), payload=JSON.parse(bytes);
