@@ -12,7 +12,7 @@ GitHub Actions startet täglich gegen **06:07 Uhr Europe/Berlin**. Zwei UTC-Zeit
 
 1. Vorigen öffentlichen Katalog als Metadaten-Cache laden.
 2. Begrenzte öffentliche Metadaten sammeln und kostenlos nutzbare Titel prüfen.
-3. Alle sieben Anbieter, sichere Links, Bilder-/Verfügbarkeitsnachweise und plausible Titelzahl kontrollieren.
+3. Alle Anbieter, sichere Links, Bilder-/Verfügbarkeitsnachweise und plausible Titelzahl kontrollieren. Wenn die offizielle RTL+-Gratis-Auswahl nachweislich nur Show-Episoden enthält, werden die anderen sechs Anbieter aktualisiert und RTL+ Free als vorübergehend nicht verfügbar markiert. Unklare RTL+-Antworten bleiben Quellenfehler.
 4. Mit kurzlebiger GitHub-OIDC-Identität hochladen. Der Server prüft Signatur, Repository-ID, Hauptbranch, konkreten Workflow, Anlass und Gültigkeit. Keine dauerhaften Secrets nötig.
 5. Upload-Hash, Datenstand und Anbieterzahlen öffentlich zurücklesen. Der Website-Server erhält den Vorgänger als Rückfallstand.
 
