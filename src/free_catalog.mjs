@@ -2,6 +2,7 @@
 export const API_URL = 'https://mediathekviewweb.de/api/query';
 export const RTL_FREE_PAGE = 'https://plus.rtl.de/rtlplus-root/kostenlose-inhalte-main-root-service-f_193';
 export const PROVIDERS = Object.freeze({
+  '3sat': {name: '3sat', channels: ['3Sat'], home: 'https://www.3sat.de/film', hosts: ['www.3sat.de']},
   arte: {name: 'ARTE', channels: ['ARTE.DE'], home: 'https://www.arte.tv/de/', hosts: ['arte.tv', 'www.arte.tv']},
   zdf: {name: 'ZDF', channels: ['ZDF', 'ZDFinfo', 'ZDFneo', 'ZDF-tivi'], home: 'https://www.zdf.de/', hosts: ['zdf.de', 'www.zdf.de', 'zdfheute.de', 'www.zdfheute.de']},
   ard: {name: 'ARD', channels: ['ARD', 'ARD-alpha', 'BR', 'HR', 'MDR', 'NDR', 'Radio Bremen TV', 'RBB', 'SR', 'SWR', 'WDR', 'ONE'], home: 'https://www.ardmediathek.de/', hosts: ['ardmediathek.de', 'www.ardmediathek.de']},
@@ -14,7 +15,7 @@ export const KINDS = Object.freeze({film: 'Film', doc: 'Doku & Reportage'});
 export const AUDIENCES = Object.freeze({children: 'Kinder', youth: 'Jugend', family: 'Familie', unknown: 'Nicht zugeordnet'});
 export const GENRES = Object.freeze({animation: 'Animation', adventure: 'Abenteuer & Fantasy', comedy: 'Komödie', drama: 'Drama & Liebe', crime: 'Krimi & Thriller', action: 'Action', nature: 'Natur & Tiere', science: 'Wissen & Technik', history: 'Geschichte', society: 'Gesellschaft', food:'Essen & Kochen',shortfilm:'Kurzfilme',holidays:'Weihnachten & Feiertage',sport:'Sport & Bewegung',travel:'Reisen & Länder',culture:'Kultur, Musik & Kunst',books:'Buchverfilmungen'});
 export const AUDIENCE_TERMS = Object.freeze({children: ['Kinderfilm', 'Kinderfilme', 'ZDFtivi', 'ZDFchen', 'Märchen', 'Lollywood'], youth: ['Jugendfilm', 'Jugendfilme', 'Coming of Age', 'Coming-of-Age', 'Teenagerfilm'], family: ['Familienfilm', 'Familienfilme', 'Kinderfilm', 'Märchen']});
-export const IMAGE_HOSTS = Object.freeze({arte: ['api-cdn.arte.tv'], zdf: ['www.zdf.de'], ard: ['www.ardmediathek.de', 'api.ardmediathek.de'], joyn: ['img.joyn.de'], rtl: ['images-fio.rtlde.bedrock.tech'], kika: ['www.kika.de'], netzkino: ['d3owf1x34yi7gd.cloudfront.net']});
+export const IMAGE_HOSTS = Object.freeze({'3sat':['www.3sat.de'], arte: ['api-cdn.arte.tv'], zdf: ['www.zdf.de'], ard: ['www.ardmediathek.de', 'api.ardmediathek.de'], joyn: ['img.joyn.de'], rtl: ['images-fio.rtlde.bedrock.tech'], kika: ['www.kika.de'], netzkino: ['d3owf1x34yi7gd.cloudfront.net']});
 export const KIND_TERMS = Object.freeze({
   film: ['Kino', 'Spielfilm', 'Fernsehfilm', 'Filme', 'Tatort', 'Polizeiruf', 'Das kleine Fernsehspiel', 'Kinderfilm', 'Jugendfilm', 'Familienfilm', 'Märchen', 'Lollywood'],
   doc: ['Doku', 'Dokumentation', 'Reportage', 'Terra X', '37 Grad', 'Die Spur', 'Geschichte', 'Wissenschaft', 'Entdeckung der Welt', 'Natur', 'Hintergrund', 'Wissen', 'Story']
@@ -32,6 +33,7 @@ export function safeDirectUrl(provider, value) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !PROVIDERS[provider].hosts.includes(url.hostname)) return null;
     if (provider === 'arte' && !/^\/de\/videos\/\d{6}-\d{3}-[A-Z]\//.test(url.pathname)) return null;
+    if (provider === '3sat' && !/^\/(?:[a-z0-9-]+\/)+[a-z0-9-]+-\d+\.html$/i.test(url.pathname)) return null;
     if (provider === 'ard' && !url.pathname.startsWith('/video/')) return null;
     if (provider === 'joyn' && !/^\/filme\/[^/]+\/?$/.test(url.pathname)) return null;
     if (provider === 'rtl' && !/^\/[^/]+-p_\d+(?:\/video\/[^/]+-c_\d+)?\/?$/.test(url.pathname)) return null;
@@ -53,7 +55,7 @@ export function safeImageUrl(provider, value) {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !IMAGE_HOSTS[provider].includes(url.hostname)) return null;
-    const patterns = {arte: /^\/img\/v2\/image\//, zdf: /^\/assets\//, ard: /^\/(?:img$|image-service\/images\/)/, joyn: /^\/(?:ingest|gn\/assets)\//, rtl: /^\/v2\/images\/\d+\/raw$/, kika: /\.(?:jpg|jpeg|png|webp)$/i, netzkino: /^\/image\/images\/uploaded\/.+\.(?:jpg|jpeg|png|webp)$/i};
+    const patterns = {'3sat': /^\/assets\//, arte: /^\/img\/v2\/image\//, zdf: /^\/assets\//, ard: /^\/(?:img$|image-service\/images\/)/, joyn: /^\/(?:ingest|gn\/assets)\//, rtl: /^\/v2\/images\/\d+\/raw$/, kika: /\.(?:jpg|jpeg|png|webp)$/i, netzkino: /^\/image\/images\/uploaded\/.+\.(?:jpg|jpeg|png|webp)$/i};
     if (!patterns[provider].test(url.pathname)) return null;
     if (provider === 'ard' && url.pathname === '/img') {
       const nested = new URL(url.searchParams.get('url'));
@@ -153,7 +155,7 @@ export function normalizeJoyn(asset, sourceUrl, fetchedAt) {
   const image = safeImageUrl('joyn', asset.iconicImage?.url || asset.primaryImage?.defaultIconicImageUrl || asset.primaryImage?.url);
   return withCategories({
     id: 'joyn:' + url, provider: 'joyn', kind, title, url, topic: genres.join(' · '),
-    description: textValue(asset.description, 260), duration: null, publishedAt: null, startsAt: null, expiresAt: null,
+    description: textValue(asset.description, 260), duration: Number.isInteger(asset.video?.duration) && asset.video.duration>0 ? asset.video.duration : null, publishedAt: null, startsAt: null, expiresAt: null,
     fetchedAt, channel: 'Joyn', access: 'free-ads', evidence: 'joyn-avod', sourceUrl, genres,
     age: Number.isFinite(asset.ageRating?.minAge) ? asset.ageRating.minAge : null,
     image: image ? {url: image, sourceUrl, checkedAt: fetchedAt} : null, metadataGenres: explicitAudienceGenres(asset.description), variants: []
@@ -282,7 +284,7 @@ export function parseRTLFreePage(html, sourceUrl, fetchedAt) {
 }
 
 export function buildQuery({query = '', provider = 'all', kind = 'all', audience = 'all', genre = 'all', offset = 0, size = 150, minDuration = 0} = {}) {
-  const ids = provider === 'all' ? ['arte', 'zdf', 'ard', 'kika'] : [provider];
+  const ids = provider === 'all' ? ['arte', 'zdf', 'ard', 'kika', '3sat'] : [provider];
   if (ids.some(id => !PROVIDERS[id]?.channels.length)) throw new Error('No public live interface for this provider.');
   const queries = ids.flatMap(id => PROVIDERS[id].channels.map(channel => ({fields: ['channel'], query: channel})));
   if (query.trim()) queries.push({fields: ['title', 'topic', 'description'], query: query.trim().slice(0, 160)});

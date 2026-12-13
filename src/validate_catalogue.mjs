@@ -12,6 +12,6 @@ export function validateCatalogue(data) {
   }
   const rtlPresent = data.records.some(r => r.provider === 'rtl');
   if (rtlPresent && rtlUnavailable(data)) throw new Error('Inconsistent RTL availability.');
-  for (const id of Object.keys(PROVIDERS)) if (!data.records.some(r => r.provider === id) && !(id === 'rtl' && rtlUnavailable(data))) throw new Error('Missing provider: ' + id);
+  for (const id of Object.keys(PROVIDERS)) if (!(id==='3sat' && !data.coverage?.['3sat']) && !data.records.some(r => r.provider === id) && !(id === 'rtl' && rtlUnavailable(data))) throw new Error('Missing provider: ' + id);
   return true;
 }
