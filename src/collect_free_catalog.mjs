@@ -10,22 +10,18 @@ export const DATA_PATH = path.join(APP_ROOT, 'data', 'free_catalog.json');
 export const JOYN_PAGES = ['https://www.joyn.de/filme', ...['action-abenteuer', 'doku', 'drama', 'horror', 'komoedie', 'krimi'].map(genre => 'https://www.joyn.de/filme/genre/' + genre), 'https://www.joyn.de/collections/kinder'];
 export const JOYN_YOUTH_PAGES = ['https://www.joyn.de/filme/sommer'];
 
-async function responseBytes(url, options = {}) {
-  const response = await fetch(url, {...options, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(18000),
-    headers: {'User-Agent': 'Local-Free-Film-Catalog/1.0', ...(options.headers || {})}});
-  if (!response.ok) throw new Error('Public source unavailable (' + response.status + '): ' + url);
-  if (Number(response.headers.get('content-length')) > 4_000_000) throw new Error('Unexpectedly large metadata response.');
-  const reader = response.body.getReader(); let bytes = 0, parts = [];
-  for (;;) {const {done, value} = await reader.read(); if (done) break; bytes += value.byteLength; if (bytes > 4_000_000) {await reader.cancel(); throw new Error('Metadata size limit reached.');} parts.push(Buffer.from(value));}
-  return Buffer.concat(parts);
+import {readResponse} from './network.mjs';
+function responseBytes(url,options={},label=new URL(url).pathname) {
+  return readResponse(url,{...options,credentials:'omit',
+    headers:{'User-Agent':'Local-Free-Film-Catalog/1.0',...options.headers}},4000000,{label});
 }
-export async function collect({persist=true} = {}) {
+export async function collect({persist=true,previousRecords} = {}) {
   const fetchedAt = new Date().toISOString(), records = [], sources = [];
   // Bounded catalogue requests plus optional official title-page image metadata.
   // No authentication, account data, media/image-byte downloads or recursive crawling.
-  for (const provider of ['arte', 'zdf', 'ard']) for (const kind of ['film', 'doc']) {
-    const request = buildQuery({provider, kind, size: 180, minDuration: 600});
-    const bytes = await responseBytes(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(request)});
+  for (const provider of ['arte', 'zdf', 'ard', '3sat']) for (const kind of ['film', 'doc']) {
+    const request = buildQuery({provider, kind, size: provider==='3sat'?70:180, minDuration: 600});
+    const bytes = await responseBytes(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(request)},provider+'/'+kind);
     const data = JSON.parse(bytes);
     if (data.err || !Array.isArray(data.result?.results)) throw new Error('Invalid MediathekViewWeb response.');
     const normalized = data.result.results.map(entry => normalizeMediathek(entry, fetchedAt)).filter(entry => entry?.provider === provider && entry.kind === kind);
@@ -38,7 +34,7 @@ export async function collect({persist=true} = {}) {
   }
   for (const provider of ['arte','zdf','ard']) for (const audience of ['children','youth']) {
     const request = buildQuery({provider,kind:'film',audience,size:160,minDuration:600});
-    const bytes = await responseBytes(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(request)});
+    const bytes = await responseBytes(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(request)},provider+'/'+audience);
     const data = JSON.parse(bytes);
     if(data.err || !Array.isArray(data.result?.results)) throw new Error('Invalid targeted catalogue response.');
     const normalized = data.result.results.map(entry=>normalizeMediathek(entry,fetchedAt)).filter(entry=>entry?.provider===provider && entry.kind==='film');
@@ -78,12 +74,12 @@ export async function collect({persist=true} = {}) {
   const netzBytes=await responseBytes(PROVIDERS.netzkino.home), netz=parseNetzkino(netzBytes.toString('utf8'),fetchedAt);
   if(!netz.length) throw new Error('Netzkino free film selection missing; previous catalogue retained.');
   records.push(...netz); sources.push({provider:'netzkino',url:PROVIDERS.netzkino.home,accepted:netz.length,sha256:sha256(netzBytes),fetchedAt});
-  let previous = [];
-  try {const current = JSON.parse(await fs.readFile(DATA_PATH,'utf8')); if(current.format === 'local-free-catalog/1') previous = current.records;} catch(error) {if(error.code !== 'ENOENT') throw error;}
+  let previous = previousRecords ?? [];
+  if(!previousRecords)try {const current = JSON.parse(await fs.readFile(DATA_PATH,'utf8')); if(current.format === 'local-free-catalog/1') previous = current.records;} catch(error) {if(error.code !== 'ENOENT') throw error;}
   const enriched = await enrichPreviews(deduplicate(records),previous);
   const unique = retainFirstSeen(enriched.records.filter(record=>matchesRecord(record)),previous,fetchedAt);
   const catalogue = {format: 'local-free-catalog/1', fetchedAt, region: 'DE', sources, previewSummary:enriched.previewSummary,
-    coverage: {arte: 'bounded-index-selection-and-live-search', zdf: 'bounded-index-selection-and-live-search', ard: 'bounded-index-selection-and-live-search', joyn: 'eight-public-catalogues-and-one-youth-title-avod-only', rtl: 'explicit-official-free-selection-only', kika:'public-film-collection-max-eight-pages',netzkino:'public-home-avod-family-selection'}, records: unique};
+    coverage: {'3sat':'bounded-index-selection-and-live-search', arte: 'bounded-index-selection-and-live-search', zdf: 'bounded-index-selection-and-live-search', ard: 'bounded-index-selection-and-live-search', joyn: 'eight-public-catalogues-and-one-youth-title-avod-only', rtl: 'explicit-official-free-selection-only', kika:'public-film-collection-max-eight-pages',netzkino:'public-home-avod-family-selection'}, records: unique};
   if(!persist) return catalogue;
   const result = await writeOwnedFile(DATA_PATH, JSON.stringify(catalogue, null, 2) + '\n', {
     previous: path.join(APP_ROOT, 'data', 'free_catalog.previous.json'),

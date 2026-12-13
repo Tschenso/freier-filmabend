@@ -11,9 +11,9 @@ export function endOfBerlinDay(year, month, day) {
   return result;
 }
 export function parseAvailability(html,record,sourceUrl,checkedAt) {
-  if(record.provider !== 'arte') return {};
-  const match=html.match(/Verfügbar bis zum (\d{2})\/(\d{2})\/(\d{4})/);
-  if(!match) return {expiresAt:null,availabilityCheckedAt:checkedAt};
+  if(!['arte','3sat'].includes(record.provider)) return {};
+  const match=record.provider==='3sat'?html.match(/Verfügbar bis:\s*<\/dt>\s*<dd[^>]*>bis (\d{2})\.(\d{2})\.(\d{4})<\/dd>/):html.match(/Verfügbar bis zum (\d{2})\/(\d{2})\/(\d{4})/);
+  if(!match) return {};
   const [day,month,year]=match.slice(1).map(Number);
   if(month<1 || month>12 || day<1 || day>new Date(Date.UTC(year,month,0)).getUTCDate()) return {};
   return {expiresAt:endOfBerlinDay(year,month,day),expiryPrecision:'day',availabilitySource:sourceUrl,availabilityCheckedAt:checkedAt};
